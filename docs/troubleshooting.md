@@ -40,7 +40,7 @@ python3 scripts/publish-manual.py
 
 MkDocs strict mode reports the source page and problem. Correct navigation, links, Markdown, or configuration in the repository; do not edit generated HTML inside a container.
 
-## A local health request fails only inside Codex
+## A local health request fails only inside a sandboxed agent
 
 Some restricted task environments cannot reach host loopback even while the service is healthy. Check `docker compose ps`, run the request from a host-authorized terminal, and distinguish a sandbox restriction from an application failure before changing configuration.
 
