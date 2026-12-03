@@ -57,8 +57,8 @@ recover through the password manager or provision a replacement webhook.
 The device collector in `/Users/titocr/code/cpap-monitor/scripts/collect_devices.py`
 tries this sender first, then retains its previous Mini SSH fallback. The collector
 owns the three-consecutive-failure threshold, suppression and quiet handling of
-expected ring timeouts. Its hourly Codex heartbeat and collection behavior are
-unchanged. See its owning repository's `docs/device-collection.md`.
+expected ring timeouts. Its hourly macOS LaunchAgent (`com.titocr.cpap-collector`) and collection
+behavior are unchanged. See its owning repository's `docs/device-collection.md`.
 
 Repository monitoring still uses its existing separate sender and private settings;
 it has not been migrated. New consumers should use the shared command above.
