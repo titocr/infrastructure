@@ -220,6 +220,16 @@ class CleanStorageUpgradeTest(UpgradeTest):
         with self.assertRaisesRegex(RuntimeError, 'storage identity'):
             upgrade.fingerprint(self.engine.db)
 
+    def test_clean_storage_validates_bootstrap_without_requiring_retired_drizzle_tree(self):
+        with sqlite3.connect(self.engine.db) as db:
+            db.execute('DROP TABLE __drizzle_migrations')
+            db.execute('PRAGMA user_version=40001')
+        with patch.object(upgrade, 'run', side_effect=['same bootstrap', 'same bootstrap']):
+            self.engine.validate_migrations('a'*40, 'b'*40)
+        with patch.object(upgrade, 'run', side_effect=['old bootstrap', 'new bootstrap']):
+            with self.assertRaisesRegex(RuntimeError, 'Bootstrap files differ'):
+                self.engine.validate_migrations('a'*40, 'b'*40)
+
     def test_changed_bootstrap_remains_a_schema_change_even_with_same_drizzle_tree(self):
         with patch.object(upgrade, 'run', side_effect=['same', 'same', 'old bootstrap', 'new bootstrap']):
             with self.assertRaisesRegex(RuntimeError, 'Bootstrap files differ'):

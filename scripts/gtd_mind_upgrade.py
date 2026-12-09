@@ -255,11 +255,19 @@ class Upgrade:
             raise RuntimeError('Disabled MCP must not mount its credentials')
 
     def validate_migrations(self, old_revision, revision):
-        # Compare the complete committed migration tree, not just its count.
-        old_tree = run('git', '-C', str(self.app), 'rev-parse', old_revision + ':apps/server/drizzle')
-        new_tree = run('git', '-C', str(self.app), 'rev-parse', revision + ':apps/server/drizzle')
-        if old_tree != new_tree:
-            raise RuntimeError('Migration files differ; schema-changing upgrades are not supported')
+        # On clean 4.x storage, bootstrap + target fingerprint define the schema;
+        # historical drizzle trees are only checked when the live DB still uses the retired ledger.
+        clean_db = False
+        if self.db.exists():
+            with closing(database(self.db)) as db:
+                version = db.execute('PRAGMA user_version').fetchone()[0]
+                has_ledger = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='__drizzle_migrations'").fetchone()
+                clean_db = (version == 40001 and not has_ledger)
+        if not clean_db:
+            old_tree = run('git', '-C', str(self.app), 'rev-parse', old_revision + ':apps/server/drizzle')
+            new_tree = run('git', '-C', str(self.app), 'rev-parse', revision + ':apps/server/drizzle')
+            if old_tree != new_tree:
+                raise RuntimeError('Migration files differ; schema-changing upgrades are not supported')
         old_bootstrap = run('git', '-C', str(self.app), 'ls-tree', old_revision, '--',
                             'apps/server/bootstrap', 'apps/server/src/database/clean-bootstrap-target.json')
         new_bootstrap = run('git', '-C', str(self.app), 'ls-tree', revision, '--',
