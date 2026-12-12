@@ -31,6 +31,19 @@ def database(path):
     return sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True, timeout=30)
 
 
+# Pinned to the 4.3.0 application's clean-bootstrap-target.json. A header
+# change alone must never qualify a file as upgraded journal storage.
+JOURNAL_SCHEMA_SHA256 = 'de30b73c531eb7cf3c4e2fe2f3660e75d02b78b59f8ea82e04d33a4a63c57b5a'
+
+
+def journal_schema_digest(schema):
+    columns = ('type', 'name', 'tbl_name', 'sql')
+    objects = [dict(zip(columns, row)) for row in schema
+               if row[3] is not None and not row[1].startswith('sqlite_')]
+    canonical = json.dumps(objects, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
 def fingerprint(path):
     with closing(database(path)) as db:
         if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
@@ -43,6 +56,10 @@ def fingerprint(path):
         if version == 0 and has_ledger:
             # Keep historical fingerprints byte-compatible with existing recovery records.
             identity = db.execute('SELECT * FROM __drizzle_migrations ORDER BY id').fetchall()
+        elif version == 40002 and not has_ledger:
+            if journal_schema_digest(schema) != JOURNAL_SCHEMA_SHA256:
+                raise RuntimeError('Unsupported database storage identity: journal schema mismatch')
+            identity = {'clean_user_version': version}
         elif version == 40001 and not has_ledger:
             # Exact application bootstrap/ownership validation remains the readiness gate.
             # This operational fingerprint detects any schema/trigger/header drift.
@@ -262,7 +279,7 @@ class Upgrade:
             with closing(database(self.db)) as db:
                 version = db.execute('PRAGMA user_version').fetchone()[0]
                 has_ledger = db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='__drizzle_migrations'").fetchone()
-                clean_db = (version == 40001 and not has_ledger)
+                clean_db = (version in (40001, 40002) and not has_ledger)
         if not clean_db:
             old_tree = run('git', '-C', str(self.app), 'rev-parse', old_revision + ':apps/server/drizzle')
             new_tree = run('git', '-C', str(self.app), 'rev-parse', revision + ':apps/server/drizzle')

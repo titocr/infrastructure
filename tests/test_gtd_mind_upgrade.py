@@ -1,4 +1,4 @@
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import importlib.util
 import json
 from pathlib import Path
@@ -213,6 +213,32 @@ class CleanStorageUpgradeTest(UpgradeTest):
             db.execute('PRAGMA user_version=40002')
         with self.assertRaisesRegex(RuntimeError, 'storage identity'):
             upgrade.fingerprint(self.engine.db)
+
+    def test_journal_backup_requires_exact_shape_and_preserves_upgrade_guard(self):
+        with closing(sqlite3.connect(self.engine.db)) as db, db:
+            db.execute('PRAGMA user_version=40002')
+        with self.assertRaisesRegex(RuntimeError, 'storage identity'):
+            upgrade.fingerprint(self.engine.db)
+        with closing(sqlite3.connect(self.engine.db)) as db, db:
+            db.execute('DROP TABLE __drizzle_migrations')
+            db.execute('CREATE TABLE gratitude_entries(id TEXT PRIMARY KEY)')
+            rows = db.execute('SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name').fetchall()
+        with patch.object(upgrade, 'JOURNAL_SCHEMA_SHA256', upgrade.journal_schema_digest(rows)):
+            expected = upgrade.fingerprint(self.engine.db)
+            self.assertEqual(upgrade.backup(self.engine.db, self.root / 'journal.sqlite'), expected)
+            with patch.object(upgrade, 'run', side_effect=['same', 'same']):
+                self.engine.validate_migrations('a'*40, 'b'*40)
+            with patch.object(upgrade, 'run', side_effect=['old', 'new']):
+                with self.assertRaisesRegex(RuntimeError, 'Bootstrap files differ'):
+                    self.engine.validate_migrations('a'*40, 'b'*40)
+            with closing(sqlite3.connect(self.engine.db)) as db, db:
+                db.execute('ALTER TABLE gratitude_entries ADD COLUMN unexpected TEXT')
+            with self.assertRaisesRegex(RuntimeError, 'journal schema mismatch'):
+                upgrade.fingerprint(self.engine.db)
+            with closing(sqlite3.connect(self.engine.db)) as db, db:
+                db.execute('PRAGMA user_version=40003')
+            with self.assertRaisesRegex(RuntimeError, 'storage identity'):
+                upgrade.fingerprint(self.engine.db)
 
     def test_clean_header_with_historical_ledger_is_rejected(self):
         with sqlite3.connect(self.engine.db) as db:

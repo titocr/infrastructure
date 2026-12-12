@@ -55,7 +55,10 @@ For tunnel failures, see [GTD access](gtd-mind-access.md).
 Application clean-baseline transitions use their own checksum-pinned release and
 recovery procedure; this note does not authorize a live transition. The ordinary
 updater still rejects changed Drizzle migrations or clean-bootstrap artifacts.
-It can fingerprint a clean `user_version=40001` database without the retired ledger
+It can fingerprint clean `user_version=40001` and `40002` databases without the
+retired ledger. Version 40002 must also match the pinned 4.3.0 journal schema
+digest. This supports backup and recovery after a separately reviewed migration.
+Both versions use the same unchanged-bootstrap requirement
 for subsequent schema-preserving backup/rehearsal/recovery. Historical ledger
 fingerprints retain their original encoding so existing recovery records remain
 usable. Unknown headers and mixed clean-header/old-ledger files are refused.
