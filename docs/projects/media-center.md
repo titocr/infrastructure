@@ -48,6 +48,40 @@ memory compression and delayed or unhealthy services. Use
 `scripts/start-container-stack.sh`; it verifies the MediaDrive and OrbStack, then
 starts foundation, household and book/request workloads in phases.
 
+### Unattended recovery (2026-12-18)
+
+The first logged-out reboot required an SSH mount. macOS denied disk
+authorization to cron. The replacement mount job is the system LaunchDaemon
+`com.titocr.media-center.mount`, installed via the media repository’s
+`scripts/install-media-mount.py`. Only the fixed external APFS volume mount
+runs as root. The daemon verifies the UUID and writable path before exiting.
+Verify its installation and last exit with `launchctl print system/com.titocr.media-center.mount`.
+
+The Mini owner’s crontab runs the media repository’s `scripts/recover-headless.py`
+once per minute, with ten attempts per boot while logged out. It checks the
+MediaDrive UUID before starting OrbStack. Existing restart policies can bring
+containers up together. Background user jobs provide native Jellyfin, Caddy,
+DNS, backup and monitoring. Keep automatic login disabled. See the media
+operations notes for verification and rollback. The 2026-12-18 unattended reboot passed.
+MediaDrive mounted within 19 seconds and the scheduler verified recovery in
+174 seconds with no desktop login.
+
+The installed mount job checks every 20 seconds. The owner cron job detects
+attachment changes every minute, stops the affected services and restores
+them in phases after verifying the mount. In the controlled SABRENT AC test,
+the Mini stayed on. We stopped Jellyfin and ten containers and unmounted the
+drive before disconnecting power. With the daemon waiting, the drive remounted
+about five seconds after USB detection. Recovery completed in 70 seconds
+without a manual start. Eleven other containers stayed up. This test did
+not cover power loss during writes. See the media repository's
+`notes/operations.md` for maintenance and rollback.
+
+While signed in, the Studio runs the media repository’s
+`scripts/studio-media-watch.sh` every five minutes via the user LaunchAgent
+`com.titocr.media-center.studio-watch`. Two failed checks trigger a local
+notification. It checks SSH, monitor freshness and Mini-local routes. Shared
+power loss and external internet routing are outside this check.
+
 ## Access boundary
 
 Household access is limited to watching and requesting. Public entry points are
@@ -82,15 +116,16 @@ environment configuration because it contains secrets.
 
 ## Startup and recovery order
 
-After a Mini restart, the owner must log in because OrbStack, Tailscale and the
-media services use the logged-in user session.
+After a Mini restart, leave the desktop logged out for up to ten minutes
+while checking recovery over LAN SSH. Verify Tailscale separately if needed.
+The media stack can recover without a desktop login.
 
 1. Confirm MediaDrive is mounted at `/Users/titocr/media-server/data`.
 2. Confirm OrbStack is running and `docker context show` returns `orbstack`.
 3. From `~/media-center-25`, run `./scripts/start-container-stack.sh` if automatic
    recovery did not complete. Do not replace it with an all-at-once Compose start.
 4. Confirm native Jellyfin and `com.titocr.media-center.caddy` are running.
-5. Run `./scripts/check-media-access.py` and `./scripts/status.sh`.
+5. Run `python3 scripts/check-media-access.py` and `./scripts/status.sh`.
 6. Verify Watch and Request from a real client. For remote acceptance, use cellular
    with Wi-Fi disabled; follow the owning runbook before changing exposure.
 
